@@ -7,8 +7,8 @@ from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 import auth
 from auth import CurrentUser
 import push
-from db import Base, Group, Participant, PushSubscription, SessionLocal, engine, get_session
+from db import Base, Group, Participant, Photo, PushSubscription, SessionLocal, engine, get_session
 
 TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "UTC"))
 
@@ -342,7 +342,7 @@ def get_participant(token: str, s: Session = Depends(get_session)):
     if me.group.drawn:
         r = next((p for p in me.group.participants if p.id == me.receiver_id), None)
         if r:
-            receiver = {"name": r.name, "wishlist": r.wishlist}
+            receiver = {"name": r.name, "wishlist": r.wishlist, "photos": _photo_ids(r)}
     return {
         "name": me.name,
         "group": me.group.name,
@@ -351,8 +351,73 @@ def get_participant(token: str, s: Session = Depends(get_session)):
         "endDate": me.group.end_date.isoformat() if me.group.end_date else None,
         "budget": _budget(me.group),
         "wishlist": me.wishlist,
+        "photos": _photo_ids(me),
         "receiver": receiver,
     }
+
+
+# ---------- wish-list photos ----------
+# The browser resizes each photo (max 1280 px, WebP) before uploading, so a real one weighs
+# ~100-250 KB. The server only enforces the cap and checks the bytes really are an image.
+MAX_PHOTO_BYTES = 400 * 1024
+MAX_PHOTOS = 6
+
+
+def _photo_ids(p: Participant) -> List[str]:
+    return [ph.id for ph in p.photos]
+
+
+def _image_type(data: bytes) -> Optional[str]:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@app.post("/api/p/{token}/photos")
+async def upload_photo(token: str, request: Request, s: Session = Depends(get_session)):
+    data = b""
+    async for chunk in request.stream():  # stop reading as soon as it's too big
+        data += chunk
+        if len(data) > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "photo_too_big")
+    if not _image_type(data):
+        raise HTTPException(415, "invalid_photo")
+    me = _me(s, token)
+    if me.group.finished:
+        raise HTTPException(409, "already_finished")
+    if len(me.photos) >= MAX_PHOTOS:
+        raise HTTPException(409, "too_many_photos")
+    me.photos.append(Photo(data=data))
+    s.commit()
+    return {"photos": _photo_ids(me)}
+
+
+@app.get("/api/p/{token}/photos/{photo_id}")
+def get_photo(token: str, photo_id: str, s: Session = Depends(get_session)):
+    """Only the owner and whoever gives them a gift can see a photo."""
+    me = _me(s, token)
+    ph = s.get(Photo, photo_id)
+    if not ph or ph.participant_id not in (me.id, me.receiver_id if me.group.drawn else None):
+        raise HTTPException(404, "photo_not_found")
+    return Response(
+        ph.data,
+        media_type=_image_type(ph.data) or "application/octet-stream",
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},  # a photo id never changes content
+    )
+
+
+@app.delete("/api/p/{token}/photos/{photo_id}")
+def delete_photo(token: str, photo_id: str, s: Session = Depends(get_session)):
+    me = _me(s, token)
+    if me.group.finished:
+        raise HTTPException(409, "already_finished")
+    me.photos = [ph for ph in me.photos if ph.id != photo_id]
+    s.commit()
+    return {"photos": _photo_ids(me)}
 
 
 PUSH_COOLDOWN = timedelta(seconds=int(os.environ.get("PUSH_COOLDOWN_SECONDS", "600")))  # at most one "wish list updated" push per person per window

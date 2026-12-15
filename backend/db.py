@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Iterator, List, Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, create_engine
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, LargeBinary, Numeric, String, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
@@ -63,6 +63,21 @@ class Participant(Base):
     push_subscriptions: Mapped[List["PushSubscription"]] = relationship(
         back_populates="participant", cascade="all, delete-orphan"
     )
+    photos: Mapped[List["Photo"]] = relationship(
+        back_populates="participant", cascade="all, delete-orphan", order_by="Photo.created_at"
+    )
+
+
+class Photo(Base):
+    """A wish-list reference photo. The browser shrinks it to a small WebP before uploading."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_hex(8))
+    participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id", ondelete="CASCADE"), index=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now().astimezone())
+    participant: Mapped[Participant] = relationship(back_populates="photos")
 
 
 class PushSubscription(Base):

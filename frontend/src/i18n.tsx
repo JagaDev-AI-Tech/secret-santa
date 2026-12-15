@@ -94,6 +94,13 @@ const es = {
   wishPh: 'Un libro de cocina\nCalcetines de lana\nUna taza',
   saveList: 'Guardar lista',
   listSaved: 'Lista guardada',
+  photos: 'Fotos de referencia',
+  photosHint: 'Sube fotos de cosas que te gustan (hasta {max}). Se achican solas para no ocupar espacio.',
+  addPhoto: 'Agregar foto',
+  uploadingPhoto: 'Subiendo foto…',
+  deletePhoto: 'Quitar foto {n}',
+  photoAlt: 'Foto de referencia {n}',
+  theirPhotos: 'Fotos que dejó {name}',
 
   err_auth_required: 'Inicia sesión para continuar.',
   err_invalid_session: 'Tu sesión no es válida o venció.',
@@ -147,6 +154,10 @@ const es = {
   err_not_drawn: 'Primero hay que hacer el sorteo.',
   err_too_early: 'Todavía no llega la fecha de término.',
   err_invalid_budget: 'El mínimo no puede ser mayor que el máximo, ni los montos negativos.',
+  err_photo_too_big: 'La foto es demasiado grande, incluso comprimida. Prueba con otra.',
+  err_invalid_photo: 'Ese archivo no es una foto válida (JPG, PNG o WebP).',
+  err_too_many_photos: 'Ya llegaste al máximo de fotos. Quita una para subir otra.',
+  err_photo_not_found: 'Foto no encontrada.',
   err_unexpected: 'Ocurrió un error inesperado.',
 } satisfies Record<string, Entry>
 
@@ -242,6 +253,13 @@ const en: Record<Key, Entry> = {
   wishPh: 'A cookbook\nWool socks\nA mug',
   saveList: 'Save list',
   listSaved: 'List saved',
+  photos: 'Reference photos',
+  photosHint: 'Upload photos of things you like (up to {max}). They get shrunk automatically to save space.',
+  addPhoto: 'Add photo',
+  uploadingPhoto: 'Uploading photo…',
+  deletePhoto: 'Remove photo {n}',
+  photoAlt: 'Reference photo {n}',
+  theirPhotos: 'Photos from {name}',
 
   err_auth_required: 'Sign in to continue.',
   err_invalid_session: 'Your session is invalid or has expired.',
@@ -295,6 +313,10 @@ const en: Record<Key, Entry> = {
   err_not_drawn: 'Run the draw first.',
   err_too_early: "The end date hasn't arrived yet.",
   err_invalid_budget: "The minimum can't be higher than the maximum, and amounts can't be negative.",
+  err_photo_too_big: 'That photo is too big, even compressed. Try another one.',
+  err_invalid_photo: "That file isn't a valid photo (JPG, PNG or WebP).",
+  err_too_many_photos: "You've reached the photo limit. Remove one to add another.",
+  err_photo_not_found: 'Photo not found.',
   err_unexpected: 'Something unexpected went wrong.',
 }
 
