@@ -1,10 +1,86 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { api, lines, type Me } from '../api'
-import { useI18n } from '../i18n'
+import { api, lines, photoUrl, type Me } from '../api'
+import { errorMessage, useI18n } from '../i18n'
 import { InstallGuide, Notifications } from '../Notifications'
+import { compressPhoto } from '../photos'
 
-function Slip({ receiver }: { receiver: NonNullable<Me['receiver']> }) {
+const MAX_PHOTOS = 6 // same limit as the server
+
+function PhotoGrid({ token, ids, onDelete }: { token: string; ids: string[]; onDelete?: (id: string) => void }) {
+  const { t } = useI18n()
+  return (
+    <ul className="photos">
+      {ids.map((id, i) => (
+        <li key={id}>
+          <a href={photoUrl(token, id)} target="_blank" rel="noreferrer">
+            <img src={photoUrl(token, id)} alt={t('photoAlt', { n: i + 1 })} loading="lazy" decoding="async" />
+          </a>
+          {onDelete && (
+            <button type="button" className="photo-remove" onClick={() => onDelete(id)} aria-label={t('deletePhoto', { n: i + 1 })}>×</button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function MyPhotos({ token, initial, disabled }: { token: string; initial: string[]; disabled: boolean }) {
+  const { t } = useI18n()
+  const [ids, setIds] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+
+  async function add(files: FileList | null) {
+    if (!files?.length) return
+    setBusy(true)
+    setStatus(t('uploadingPhoto'))
+    try {
+      for (const file of Array.from(files).slice(0, MAX_PHOTOS - ids.length)) {
+        let photo: Blob
+        try {
+          photo = await compressPhoto(file)
+        } catch (err) {
+          // The browser couldn't decode it (e.g. HEIC outside Safari) or it stayed too big.
+          throw new Error(errorMessage((err as Error).message === 'photo_too_big' ? 'photo_too_big' : 'invalid_photo'))
+        }
+        setIds(await api.uploadPhoto(token, photo))
+      }
+      setStatus('')
+    } catch (err) {
+      setStatus((err as Error).message)
+    } finally {
+      setBusy(false)
+      if (input.current) input.current.value = ''
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      setIds(await api.deletePhoto(token, id))
+    } catch (err) {
+      setStatus((err as Error).message)
+    }
+  }
+
+  return (
+    <>
+      <h3>{t('photos')}</h3>
+      <p className="hint">{t('photosHint', { max: MAX_PHOTOS })}</p>
+      {ids.length > 0 && <PhotoGrid token={token} ids={ids} onDelete={disabled ? undefined : remove} />}
+      {!disabled && ids.length < MAX_PHOTOS && (
+        <label className="photo-add">
+          <input ref={input} type="file" accept="image/*" multiple disabled={busy} onChange={(e) => add(e.target.files)} />
+          <span className="button secondary small" aria-hidden="true">{t('addPhoto')}</span>
+        </label>
+      )}
+      {status && <p className="hint" role="status">{status}</p>}
+    </>
+  )
+}
+
+function Slip({ token, receiver }: { token: string; receiver: NonNullable<Me['receiver']> }) {
   // Starts folded on every visit so nobody can read the name over your shoulder.
   const [open, setOpen] = useState(false)
   const { t } = useI18n()
@@ -31,6 +107,12 @@ function Slip({ receiver }: { receiver: NonNullable<Me['receiver']> }) {
             <ul className="ruled">{receiver.wishlist.map((item, i) => <li key={i}>{item}</li>)}</ul>
           ) : (
             <p className="hint">{t('noWishes', { name: receiver.name })}</p>
+          )}
+          {receiver.photos.length > 0 && (
+            <>
+              <h3>{t('theirPhotos', { name: receiver.name })}</h3>
+              <PhotoGrid token={token} ids={receiver.photos} />
+            </>
           )}
         </>
       )}
@@ -94,7 +176,7 @@ export function MyPage({ token, embedded = false }: { token: string; embedded?: 
 
       <h2>{t('yourSecretFriend')}</h2>
       {me.drawn && me.receiver ? (
-        <Slip receiver={me.receiver} />
+        <Slip token={token} receiver={me.receiver} />
       ) : (
         <p>{t('notDrawnYet')}</p>
       )}
@@ -113,6 +195,7 @@ export function MyPage({ token, embedded = false }: { token: string; embedded?: 
         <button type="submit" disabled={me.finished}>{t('saveList')}</button>
         {status && <p className="hint" role="status">{status}</p>}
       </form>
+      <MyPhotos token={token} initial={me.photos} disabled={me.finished} />
 
       {!embedded && (
         <>

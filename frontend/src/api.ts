@@ -43,7 +43,8 @@ export type Me = {
   endDate: string | null
   budget: Budget
   wishlist: string[]
-  receiver: { name: string; wishlist: string[] } | null
+  photos: string[]
+  receiver: { name: string; wishlist: string[]; photos: string[] } | null
 }
 
 export const api = {
@@ -68,7 +69,18 @@ export const api = {
   unsubscribePush: (t: string, endpoint: string) => request('DELETE', `/p/${t}/push`, { endpoint }),
   testPush: (t: string) => request('POST', `/p/${t}/push/test`),
   saveWishlist: (t: string, items: string[]) => request('PUT', `/p/${t}/wishlist`, { items }),
+  uploadPhoto: async (t: string, photo: Blob) => {
+    const res = await fetch(`/api/p/${t}/photos`, { method: 'POST', headers: { 'Content-Type': photo.type }, body: photo })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      throw new Error(errorMessage(err.detail))
+    }
+    return ((await res.json()) as { photos: string[] }).photos
+  },
+  deletePhoto: (t: string, id: string) => request<{ photos: string[] }>('DELETE', `/p/${t}/photos/${id}`).then((r) => r.photos),
 }
+
+export const photoUrl = (t: string, id: string) => `/api/p/${t}/photos/${id}`
 
 export const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
 
